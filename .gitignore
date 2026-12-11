@@ -1,14 +1,20 @@
-# Không commit tài liệu thật của bạn
+# Không commit tài liệu thật của bạn...
 *.docx
 *.doc
 *.pdf
 ~$*
+# ...trừ file ví dụ đi kèm repo
+!examples/input/*.docx
+!examples/output/*.docx
 
 # Bản script gốc dùng riêng (đường dẫn cứng), đã được thay bằng ptit_docx_format.py
 reformat_final_qd449.py
 
 __pycache__/
 *.pyc
+*.egg-info/
+build/
+dist/
 .pytest_cache/
 .venv/
 venv/

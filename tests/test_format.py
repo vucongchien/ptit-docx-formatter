@@ -21,6 +21,7 @@ def messy_docx(tmp_path):
     body = doc.add_paragraph("Đây là một đoạn văn thân bài.")
     body.runs[0].font.name = "Arial"
     body.runs[0].font.size = Pt(15)
+    doc.add_paragraph("Dòng một\ndòng hai.")  # ngắt dòng mềm
     doc.add_paragraph('"weights": [1, 2, 3]')
     doc.add_paragraph("Hình 1.1: Kiến trúc tổng quan")
     table = doc.add_table(rows=2, cols=2)
@@ -54,6 +55,8 @@ def test_format_document(messy_docx, tmp_path):
     assert body.runs[0].font.size == Pt(12)
     assert body.alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
     assert abs(body.paragraph_format.first_line_indent - Cm(1.0)) < Cm(0.01)  # Word lưu theo twip nên có sai số làm tròn
+
+    assert "Dòng một dòng hai." in by_text, "ngắt dòng mềm phải thành dấu cách"
 
     caption = by_text["Hình 1.1: Kiến trúc tổng quan"]
     assert caption.alignment == WD_ALIGN_PARAGRAPH.CENTER and caption.runs[0].font.italic

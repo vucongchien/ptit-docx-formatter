@@ -400,8 +400,12 @@ def format_document(src, out):
                 p.paragraph_format.first_line_indent = Cm(0)
             else:
                 p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-                # Xóa ngắt dòng mềm trong đoạn canh đều để không bị giãn chữ
+                # Thay ngắt dòng mềm bằng dấu cách để đoạn canh đều không bị giãn chữ (và hai từ không dính vào nhau)
                 for br in list(p._p.xpath(".//w:br[not(@w:type) or @w:type='textWrapping']")):
+                    space = OxmlElement("w:t")
+                    space.set(qn("xml:space"), "preserve")
+                    space.text = " "
+                    br.addprevious(space)
                     br.getparent().remove(br)
                 if not has_num and i >= cam_on_idx and not p._p.xpath(".//w:drawing | .//w:pict | .//m:oMath"):
                     p.paragraph_format.left_indent = Cm(0)

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ptit-docx-formatter"
+version = "1.0.0"
+description = "Chuẩn hoá định dạng báo cáo/đồ án .docx theo QĐ 449 (PTIT) chỉ với một lệnh."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "vucongchien" }]
+keywords = ["ptit", "docx", "python-docx", "thesis", "formatter", "vietnamese"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Natural Language :: Vietnamese",
+    "Topic :: Office/Business :: Office Suites",
+]
+dependencies = ["python-docx>=1.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+ptit-docx-format = "ptit_docx_format:main"
+
+[project.urls]
+Homepage = "https://github.com/vucongchien/ptit-docx-formatter"
+Issues = "https://github.com/vucongchien/ptit-docx-formatter/issues"
+
+[tool.setuptools]
+py-modules = ["ptit_docx_format"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
