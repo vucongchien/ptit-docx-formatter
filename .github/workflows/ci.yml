@@ -21,4 +21,4 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
       - name: CLI smoke test
-        run: ptit-docx-format examples/input/bao_cao_mau.docx -o out/sample.docx
+        run: ptit-docx-format examples/input/bao_cao_mau.docx --cover examples/cover.json -o out/sample.docx

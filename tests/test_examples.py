@@ -23,11 +23,13 @@ def _fonts(doc):
 def test_example_is_fully_normalised(tmp_path):
     out = tmp_path / "out.docx"
     stats = fmt.format_document(SAMPLE, out)
-    assert stats == {"removed_empty": 3, "styled_tables": 1, "code_blocks": 9}
+    assert {k: stats[k] for k in ("removed_empty", "styled_tables", "code_blocks")} == \
+        {"removed_empty": 3, "styled_tables": 1, "code_blocks": 9}
 
     doc = Document(out)
     assert set(_fonts(doc)) == {"Times New Roman"}
-    assert not any(not p.text.strip() and not p._p.xpath(".//w:drawing") for p in doc.paragraphs)
+    stray = [p for p in doc.paragraphs if not p.text.strip() and not p._p.xpath(".//w:drawing | ./w:pPr/w:sectPr")]
+    assert not stray  # chỉ còn đoạn chứa ảnh hoặc dấu ngắt section
 
     by_text = {p.text: p for p in doc.paragraphs}
     assert by_text["Hình 1.1: Kiến trúc tổng quan của hệ thống"].alignment == WD_ALIGN_PARAGRAPH.CENTER

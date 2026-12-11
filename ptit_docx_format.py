@@ -17,7 +17,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn, nsdecls
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 FONT = "Times New Roman"
 BLACK = RGBColor(0, 0, 0)
@@ -220,7 +220,7 @@ def clamp_images(p):
                 ext.set("cy", str(int(cy_i * ratio)))
 
 
-def format_document(src, out):
+def format_document(src, out, layout=True, cover=None, header_left="Đồ án tốt nghiệp Đại học", footer_left="", base_dir=None):
     """Đọc src, chuẩn hoá và ghi ra out. Trả về dict thống kê."""
     doc = Document(str(src))
 
@@ -446,8 +446,240 @@ def format_document(src, out):
         for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
             rFonts.set(qn(attr), FONT)
 
+    stats = {"removed_empty": removed_empty, "styled_tables": styled_tables, "code_blocks": code_count}
+    if layout:
+        stats.update(apply_layout(doc, cover=cover, header_left=header_left, footer_left=footer_left,
+                                  base_dir=Path(base_dir) if base_dir else Path(src).resolve().parent))
     doc.save(str(out))
-    return {"removed_empty": removed_empty, "styled_tables": styled_tables, "code_blocks": code_count}
+    return stats
+
+
+# ---------------------------------------------------------------------------
+# Bố cục trang theo QĐ 449: khổ giấy, lề, phân đoạn (section), đánh số trang,
+# header/footer và trang bìa phụ (Mẫu 2).
+# ---------------------------------------------------------------------------
+import copy  # noqa: E402
+import json  # noqa: E402
+
+FRONT_HEADINGS = (
+    "PHÊ DUYỆT, GIAO NHIỆM VỤ ĐỀ TÀI", "NHIỆM VỤ ĐỒ ÁN TỐT NGHIỆP", "LỜI CẢM ƠN", "LỜI CAM ĐOAN", "MỤC LỤC",
+)
+SECT_ORDER = ["w:headerReference", "w:footerReference", "w:footnotePr", "w:endnotePr", "w:type", "w:pgSz", "w:pgMar",
+              "w:paperSrc", "w:pgBorders", "w:lnNumType", "w:pgNumType", "w:cols", "w:formProt", "w:vAlign",
+              "w:noEndnote", "w:titlePg", "w:textDirection", "w:bidi", "w:rtlGutter", "w:docGrid", "w:printerSettings"]
+
+
+def _set_sect_child(sectPr, el):
+    """Chèn/thay phần tử con của sectPr đúng thứ tự schema (Word từ chối mở file nếu sai thứ tự)."""
+    tag = el.tag
+    for old in sectPr.findall(tag):
+        sectPr.remove(old)
+    rank = SECT_ORDER.index(el.tag.replace("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}", "w:"))
+    for child in sectPr:
+        name = child.tag.replace("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}", "w:")
+        if name in SECT_ORDER and SECT_ORDER.index(name) > rank:
+            child.addprevious(el)
+            return
+    sectPr.append(el)
+
+
+def _page_setup(section):
+    section.page_width, section.page_height = Cm(21.0), Cm(29.7)
+    section.top_margin = section.bottom_margin = section.right_margin = Cm(2.0)
+    section.left_margin = Cm(3.0)
+    section.header_distance = section.footer_distance = Cm(1.0)
+    section.gutter = Cm(0)
+
+
+def _new_section_break(before_el, template_sectPr):
+    """Chèn một đoạn trống mang sectPr ngay trước before_el: kết thúc section hiện tại, sang trang mới."""
+    sectPr = copy.deepcopy(template_sectPr)
+    for tag in ("w:headerReference", "w:footerReference", "w:titlePg", "w:pgNumType", "w:pgBorders", "w:vAlign"):
+        for el in sectPr.findall(qn(tag)):
+            sectPr.remove(el)
+    _set_sect_child(sectPr, parse_xml(f'<w:type {nsdecls("w")} w:val="nextPage"/>'))
+    p = OxmlElement("w:p")
+    pPr = OxmlElement("w:pPr")
+    pPr.append(sectPr)
+    p.append(pPr)
+    before_el.addprevious(p)
+    return sectPr
+
+
+def _field(paragraph, instr, placeholder):
+    fld = OxmlElement("w:fldSimple")
+    fld.set(qn("w:instr"), instr)  # set() tự escape dấu " trong STYLEREF "Heading 1"
+    run = OxmlElement("w:r")
+    text = OxmlElement("w:t")
+    text.text = placeholder
+    run.append(text)
+    fld.append(run)
+    paragraph._p.append(fld)
+
+
+def _border(paragraph, side):
+    pPr = paragraph._p.get_or_add_pPr()
+    pPr.append(parse_xml(
+        f'<w:pBdr {nsdecls("w")}><w:{side} w:val="single" w:sz="6" w:space="1" w:color="000000"/></w:pBdr>'
+    ))
+
+
+def _fill_header_footer(section, header_left, footer_left):
+    """Header: trái 'Đồ án tốt nghiệp Đại học', phải tên chương (STYLEREF). Footer: trái tên SV/lớp, phải số trang."""
+    for part, left, instr, side in ((section.header, header_left, 'STYLEREF "Heading 1" \\* MERGEFORMAT', "bottom"),
+                                    (section.footer, footer_left, "PAGE", "top")):
+        part.is_linked_to_previous = False
+        p = part.paragraphs[0]
+        for r in list(p.runs):
+            r._r.getparent().remove(r._r)
+        tabs = p.paragraph_format.tab_stops
+        tabs.clear_all()
+        # Style Header/Footer có sẵn tab giữa/phải riêng: phải "clear" chúng, nếu không chữ bên phải sẽ dừng ở giữa trang
+        if p.style is not None:
+            for t in p.style.paragraph_format.tab_stops:
+                tabs.add_tab_stop(t.position, WD_TAB_ALIGNMENT.CLEAR)
+        tabs.add_tab_stop(Cm(16.0), WD_TAB_ALIGNMENT.RIGHT)
+        p.paragraph_format.first_line_indent = Cm(0)
+        p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(0)
+        p.add_run(left or "")
+        p.add_run("\t")
+        _field(p, instr, "1")
+        _border(p, side)
+        for r in p._p.xpath(".//w:r"):
+            rPr = r.find(qn("w:rPr"))
+            if rPr is None:
+                rPr = OxmlElement("w:rPr")
+                r.insert(0, rPr)
+            force_tnr_rpr(rPr, size_pt=11, italic=True)
+
+
+def cover_title_size(title):
+    """Cỡ chữ (pt) cho tên đề tài trên bìa. QĐ 449: Bold, size 16-30 tuỳ theo số chữ của tên đề tài."""
+    # Đo từ bản render: vùng chữ 16 cm chứa khoảng 1000 / cỡ_chữ ký tự Times New Roman đậm mỗi dòng
+    # (30 pt ≈ 33 ký tự, 16 pt ≈ 63 ký tự); lấy 950 để chừa biên. Tính cả tiền tố 'Đề tài: “' và dấu ”.
+    # Chọn cỡ lớn nhất sao cho: tối đa 3 dòng và dòng cuối không lẻ loi (đầy ít nhất 40%).
+    length = len(title) + len("Đề tài: “”")
+    for size in range(30, 15, -1):
+        per_line = 950 / size
+        lines = -(-length // per_line)  # làm tròn lên
+        last_fill = (length - (lines - 1) * per_line) / per_line
+        if lines <= 3 and (lines == 1 or last_fill >= 0.4):
+            return size
+    return 16
+
+
+def _cover_par(doc_body_el, text="", size=13, bold=False, italic=False, align=WD_ALIGN_PARAGRAPH.CENTER,
+               before=0, after=0, runs=None):
+    p = OxmlElement("w:p")
+    doc_body_el.addprevious(p)
+    from docx.text.paragraph import Paragraph
+    par = Paragraph(p, None)
+    par.alignment = align
+    pf = par.paragraph_format
+    pf.space_before, pf.space_after, pf.line_spacing = Pt(before), Pt(after), 1.0
+    pf.first_line_indent = pf.left_indent = Cm(0)
+    for t, b, i in (runs or [(text, bold, italic)]):
+        run = par.add_run(t)
+        force_tnr_rpr(run._r.get_or_add_rPr(), size_pt=size, bold=b, italic=i)
+    return par
+
+
+def build_cover(doc, first_el, cover, base_dir):
+    """Dựng trang bìa phụ theo Mẫu 2 của QĐ 449, chèn trước first_el."""
+    title = cover["title"].strip().strip('"“”')
+    _cover_par(first_el, cover.get("ministry", "BỘ KHOA HỌC VÀ CÔNG NGHỆ"), size=13)
+    _cover_par(first_el, cover.get("institute", "HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG"), size=14, bold=True)
+    _cover_par(first_el, "-" * 30, size=13, after=18)
+    logo = cover.get("logo")
+    if logo:
+        par = _cover_par(first_el, "", after=18)
+        par._parent = doc.part  # để add_picture tìm được part
+        from docx.text.run import Run
+        run = par.add_run()
+        logo_path = Path(logo) if Path(logo).is_absolute() else base_dir / logo
+        inline = doc.part.new_pic_inline(str(logo_path), Cm(3.5), None)
+        run._r.add_drawing(inline)
+    else:
+        _cover_par(first_el, "", after=60)
+    _cover_par(first_el, "ĐỒ ÁN", size=36, bold=True, before=12)
+    _cover_par(first_el, "TỐT NGHIỆP ĐẠI HỌC", size=36, bold=True, after=48)
+    size = cover_title_size(title)
+    _cover_par(first_el, size=size, after=60, runs=[("Đề tài: ", True, True), (f"“{title}”", True, False)])
+    left = WD_ALIGN_PARAGRAPH.LEFT
+    sup = _cover_par(first_el, size=13, align=left, after=6,
+                     runs=[("Giáo viên hướng dẫn\t: ", True, False), (cover.get("supervisor", "").upper(), True, False)])
+    students = cover.get("students", [])
+    label = "Nhóm sinh viên thực hiện" if len(students) > 1 else "Sinh viên thực hiện"
+    grp = _cover_par(first_el, size=13, align=left, after=6, runs=[(f"{label}:", True, False)])
+    rows = [sup, grp]
+    for st in students:
+        rows.append(_cover_par(first_el, size=13, align=left, after=4,
+                               runs=[(f"Mã SV: {st.get('id', '')}\tHọ và tên: {st.get('name', '')}", False, False)]))
+    if cover.get("class"):
+        rows.append(_cover_par(first_el, size=13, align=left, runs=[(f"Lớp: {cover['class']}", False, False)]))
+    for par in rows:
+        par.paragraph_format.left_indent = Cm(1.5)
+        par.paragraph_format.tab_stops.add_tab_stop(Cm(8.0))
+    year = cover.get("year", "")
+    _cover_par(first_el, f"{cover.get('city', 'HÀ NỘI')}, NĂM {year}".upper(), size=13, bold=True, before=150)
+
+
+def apply_layout(doc, cover=None, header_left="Đồ án tốt nghiệp Đại học", footer_left="", base_dir=Path(".")):
+    """Khổ A4, lề QĐ 449, tách section: [bìa] | [i, ii, iii...] | [1, 2, 3... từ MỞ ĐẦU]."""
+    body = doc.element.body
+    final_sectPr = body.find(qn("w:sectPr"))
+    stats = {"dropped_landscape": 0}
+    # Gỡ các section break cũ để dựng lại bố cục thống nhất
+    for sp in body.xpath("./w:p/w:pPr/w:sectPr"):
+        if sp.find(qn("w:pgSz")) is not None and sp.find(qn("w:pgSz")).get(qn("w:orient")) == "landscape":
+            stats["dropped_landscape"] += 1
+        sp.getparent().remove(sp)
+
+    paras = doc.paragraphs
+    front = next((p for p in paras if p.text.strip().upper() in FRONT_HEADINGS), None)
+    main = next((p for p in paras if p.text.strip().upper() == "MỞ ĐẦU"), None) or \
+        next((p for p in paras if re.match(r"^CHƯƠNG\s*1\b", p.text.strip().upper())), None)
+
+    if cover:
+        anchor = front._p if front is not None else body[0]
+        for el in list(body):
+            if el is anchor:
+                break
+            if el.tag != qn("w:sectPr"):
+                body.remove(el)
+        build_cover(doc, anchor, cover, base_dir)
+
+    has_cover = front is not None and front._p is not body[0]
+    if has_cover:
+        cover_sect = _new_section_break(front._p, final_sectPr)
+        _set_sect_child(cover_sect, parse_xml(
+            f'<w:pgBorders {nsdecls("w")} w:offsetFrom="text">'
+            + "".join(f'<w:{s} w:val="single" w:sz="12" w:space="10" w:color="000000"/>' for s in ("top", "left", "bottom", "right"))
+            + "</w:pgBorders>"))
+    if front is not None and main is not None:
+        front_sect = _new_section_break(main._p, final_sectPr)
+        _set_sect_child(front_sect, parse_xml(f'<w:pgNumType {nsdecls("w")} w:fmt="lowerRoman" w:start="1"/>'))
+    _set_sect_child(final_sectPr, parse_xml(f'<w:pgNumType {nsdecls("w")} w:fmt="decimal" w:start="1"/>'))
+
+    # Mỗi chương / phần lớn bắt đầu ở trang mới
+    for p in doc.paragraphs:
+        if p.style is not None and p.style.name == "Heading 1":
+            p.paragraph_format.page_break_before = True
+
+    sections = list(doc.sections)
+    for s in sections:
+        _page_setup(s)
+    first_numbered = 1 if has_cover else 0
+    if has_cover:
+        for part in (sections[0].header, sections[0].footer):
+            part.is_linked_to_previous = True
+    if first_numbered < len(sections):
+        _fill_header_footer(sections[first_numbered], header_left, footer_left)
+        for s in sections[first_numbered + 1:]:
+            s.header.is_linked_to_previous = True
+            s.footer.is_linked_to_previous = True
+    stats["sections"] = len(sections)
+    return stats
 
 
 def parse_args(argv=None):
@@ -459,6 +691,13 @@ def parse_args(argv=None):
     ap.add_argument("-o", "--output", type=Path, help="file .docx đầu ra (mặc định: <tên>_formatted.docx)")
     ap.add_argument("--code-prefix", action="append", default=[], metavar="PREFIX",
                     help="thêm tiền tố để nhận diện đoạn mã (dùng nhiều lần được)")
+    ap.add_argument("--cover", type=Path, metavar="FILE.json",
+                    help="dựng lại trang bìa phụ theo Mẫu 2 từ file JSON (xem examples/cover.json)")
+    ap.add_argument("--footer", default=None, metavar="TEXT",
+                    help='chữ bên trái footer, ví dụ "Nguyễn Văn A, D20CNPM01" (mặc định lấy từ --cover)')
+    ap.add_argument("--header", default="Đồ án tốt nghiệp Đại học", metavar="TEXT", help="chữ bên trái header")
+    ap.add_argument("--no-layout", action="store_true",
+                    help="chỉ chuẩn hoá chữ/bảng/hình, không đụng khổ giấy, phân trang, header/footer")
     ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     return ap.parse_args(argv)
 
@@ -477,11 +716,23 @@ def main(argv=None):
         sys.exit("File đầu ra phải khác file đầu vào để không ghi đè bản gốc.")
     out.parent.mkdir(parents=True, exist_ok=True)
     CODE_PREFIXES.extend(args.code_prefix)
-    stats = format_document(args.input, out)
+    cover = None
+    if args.cover:
+        cover = json.loads(args.cover.read_text(encoding="utf-8"))
+    footer = args.footer
+    if footer is None and cover:
+        names = ", ".join(s.get("name", "") for s in cover.get("students", []))
+        footer = ", ".join(x for x in (names, cover.get("class", "")) if x)
+    stats = format_document(args.input, out, layout=not args.no_layout, cover=cover, header_left=args.header,
+                            footer_left=footer or "", base_dir=args.cover.resolve().parent if args.cover else None)
     print(f"✔ Đã lưu: {out}")
     print(f"  • Xoá {stats['removed_empty']} đoạn trống thừa")
     print(f"  • Chuẩn hoá {stats['styled_tables']} bảng")
     print(f"  • Nhận diện {stats['code_blocks']} đoạn mã")
+    if "sections" in stats:
+        print(f"  • Dựng {stats['sections']} phần trang (bìa / i, ii, iii / 1, 2, 3), header, footer, số trang")
+    if stats.get("dropped_landscape"):
+        print(f"  ⚠ Đã gỡ {stats['dropped_landscape']} section ngang (landscape), hãy kiểm tra lại các trang đó")
 
 
 if __name__ == "__main__":

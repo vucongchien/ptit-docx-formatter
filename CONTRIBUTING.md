@@ -19,7 +19,7 @@ pytest -q
 ```
 
 - Mỗi thay đổi về định dạng nên kèm một test trong `tests/`.
-- Nếu thay đổi ảnh hưởng đến file ví dụ, chạy lại `python examples/make_sample.py` rồi `ptit-docx-format examples/input/bao_cao_mau.docx -o examples/output/bao_cao_mau_formatted.docx` và cập nhật số liệu trong `tests/test_examples.py`.
+- Nếu thay đổi ảnh hưởng đến file ví dụ, chạy lại `python examples/make_sample.py` rồi `ptit-docx-format examples/input/bao_cao_mau.docx --cover examples/cover.json -o examples/output/bao_cao_mau_formatted.docx` và cập nhật số liệu trong `tests/test_examples.py`.
 - Ghi thay đổi vào `CHANGELOG.md` ở mục `[Unreleased]`.
 
 ## Trường khác quy định khác?

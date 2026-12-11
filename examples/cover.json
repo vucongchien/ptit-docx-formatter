@@ -1,0 +1,17 @@
+{
+  "title": "Hệ thống quản lý thư viện số",
+  "supervisor": "TS. Trần Thị B",
+  "students": [
+    {
+      "id": "N20DCCN001",
+      "name": "Nguyễn Văn A"
+    },
+    {
+      "id": "N20DCCN002",
+      "name": "Lê Văn C"
+    }
+  ],
+  "class": "D20CQCN01-N",
+  "city": "TP. Hồ Chí Minh",
+  "year": 2026
+}

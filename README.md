@@ -26,19 +26,26 @@ File mẫu đi kèm repo, nội dung hoàn toàn giả lập:
 - Đầu vào: [`examples/input/bao_cao_mau.docx`](examples/input/bao_cao_mau.docx)
 - Đầu ra: [`examples/output/bao_cao_mau_formatted.docx`](examples/output/bao_cao_mau_formatted.docx)
 
+- Thông tin bìa: [`examples/cover.json`](examples/cover.json)
+
 ```console
-$ ptit-docx-format examples/input/bao_cao_mau.docx -o examples/output/bao_cao_mau_formatted.docx
+$ ptit-docx-format examples/input/bao_cao_mau.docx --cover examples/cover.json -o examples/output/bao_cao_mau_formatted.docx
 ✔ Đã lưu: examples/output/bao_cao_mau_formatted.docx
   • Xoá 3 đoạn trống thừa
   • Chuẩn hoá 1 bảng
   • Nhận diện 9 đoạn mã
+  • Dựng 3 phần trang (bìa / i, ii, iii / 1, 2, 3), header, footer, số trang
 ```
 
-**Trang bìa, lời cảm ơn, mục lục, chương mở đầu**
+**Toàn bộ file sau khi format**: bìa có khung, phần đầu đánh số i, ii, từ Mở đầu đánh số 1, 2, 3, header ghi tên chương, mỗi chương sang trang mới.
+
+![Toàn bộ các trang sau khi format](docs/images/layout.png)
+
+**Trang đầu: bìa cũ tự làm và bìa phụ dựng theo Mẫu 2**
 
 ![So sánh trước và sau: trang 1](docs/images/compare-1.png)
 
-**Hình, bảng, đoạn mã, tài liệu tham khảo**
+**Trang nội dung: hình, bảng, đoạn mã, header, footer**
 
 ![So sánh trước và sau: trang 2](docs/images/compare-2.png)
 
@@ -55,6 +62,9 @@ Những gì đã thay đổi trong ví dụ:
 | Bảng theo style Word, viền xanh, nền xen kẽ | Viền đen, nền trắng, vừa khít lề, tiêu đề đậm căn giữa |
 | Ảnh rộng 19 cm, tràn lề | Thu về 15.5 cm, căn giữa |
 | Link tài liệu tham khảo xanh, gạch chân | Văn bản thường, thụt treo 0.9 cm |
+| Bìa tự làm trong bảng, không khung | Bìa phụ theo Mẫu 2, có khung viền |
+| Không header/footer, không số trang | Header, footer, số trang i, ii, iii rồi 1, 2, 3 |
+| Lề mặc định của Word, chương nối tiếp nhau | Lề 2/2/3/2 cm, mỗi chương sang trang mới |
 
 ## 📦 Cài đặt
 
@@ -78,14 +88,40 @@ python ptit_docx_format.py bao_cao.docx
 ```bash
 ptit-docx-format bao_cao.docx                       # tạo bao_cao_formatted.docx cạnh file gốc
 ptit-docx-format bao_cao.docx -o nop/bao_cao.docx   # tự đặt đường dẫn đầu ra
+ptit-docx-format bao_cao.docx --cover bia.json         # dựng lại bìa phụ theo Mẫu 2
+ptit-docx-format bao_cao.docx --footer "Nguyễn Văn A, D20CQCN01-N"
+ptit-docx-format bao_cao.docx --no-layout               # chỉ chuẩn hoá chữ, không đụng trang
 ptit-docx-format bao_cao.docx --code-prefix "kubectl " --code-prefix "my-app/"
 ```
 
 | Tuỳ chọn | Ý nghĩa |
 |---|---|
 | `-o, --output FILE` | File đầu ra. Mặc định là `<tên>_formatted.docx`. Không được trùng file đầu vào. |
+| `--cover FILE.json` | Dựng lại trang bìa phụ theo Mẫu 2 từ file JSON (xem bên dưới). Bìa cũ trước `LỜI CẢM ƠN` sẽ bị thay. |
+| `--footer TEXT` | Chữ bên trái footer. Mặc định ghép tên sinh viên và lớp từ `--cover`. |
+| `--header TEXT` | Chữ bên trái header. Mặc định `Đồ án tốt nghiệp Đại học`. |
+| `--no-layout` | Chỉ chuẩn hoá chữ, bảng, hình. Không đổi khổ giấy, lề, phân trang, header/footer. |
 | `--code-prefix PREFIX` | Thêm tiền tố để nhận diện đoạn mã. Dùng được nhiều lần. |
 | `-V, --version` | In phiên bản. |
+
+### File thông tin bìa
+
+```json
+{
+  "title": "Hệ thống quản lý thư viện số",
+  "supervisor": "TS. Trần Thị B",
+  "students": [
+    { "id": "N20DCCN001", "name": "Nguyễn Văn A" },
+    { "id": "N20DCCN002", "name": "Lê Văn C" }
+  ],
+  "class": "D20CQCN01-N",
+  "city": "TP. Hồ Chí Minh",
+  "year": 2026,
+  "logo": "logo_ptit.png"
+}
+```
+
+`logo` là tuỳ chọn, đường dẫn tính từ thư mục chứa file JSON. Repo không kèm logo của Học viện, bạn tự đặt file logo vào. Có thể đổi `ministry` và `institute` nếu dòng chủ quản khác mẫu.
 
 Dùng trong Python:
 
@@ -93,14 +129,14 @@ Dùng trong Python:
 from ptit_docx_format import format_document
 
 stats = format_document("bao_cao.docx", "bao_cao_formatted.docx")
-print(stats)  # {'removed_empty': 3, 'styled_tables': 1, 'code_blocks': 9}
+print(stats)  # {'removed_empty': 3, 'styled_tables': 1, 'code_blocks': 9, 'dropped_landscape': 0, 'sections': 3}
 ```
 
 File `.doc` (Word 97–2003) cần được mở trong Word và lưu lại thành `.docx` trước.
 
 ### Sau khi chạy
 
-1. Mở file kết quả trong Word, nhấn **Ctrl + A** rồi **F9** để cập nhật mục lục và số trang.
+1. Mở file kết quả trong Word, nhấn **Ctrl + A** rồi **F9** để cập nhật mục lục, số trang và tên chương trên header.
 2. Xem lại trang bìa và các bảng lớn.
 3. Xuất PDF.
 
@@ -108,6 +144,11 @@ File `.doc` (Word 97–2003) cần được mở trong Word và lưu lại thàn
 
 | Thành phần | Quy tắc |
 |---|---|
+| Khổ giấy, lề | A4; trên, dưới, phải 2 cm; trái 3 cm; header, footer cách mép 1 cm |
+| Phân trang | Bìa không đánh số; từ trang đầu (Lời cảm ơn…) đến trước Mở đầu đánh i, ii, iii; từ Mở đầu đánh 1, 2, 3; mỗi Heading 1 sang trang mới |
+| Header | Trái: `Đồ án tốt nghiệp Đại học`; phải: tên chương hiện tại (tự cập nhật) |
+| Footer | Trái: tên sinh viên, lớp; phải: số trang |
+| Bìa phụ (`--cover`) | Theo Mẫu 2: khung viền, Bộ/Học viện, logo, `ĐỒ ÁN TỐT NGHIỆP ĐẠI HỌC` 36 pt, đề tài 16–30 pt theo độ dài, GVHD, sinh viên, nơi và năm |
 | Font | Times New Roman cho mọi style, đoạn văn, bảng, header/footer, mục lục |
 | Thân bài | 12 pt, căn đều, thụt đầu dòng 1 cm, giãn dòng 1.15, cách đoạn 3 pt |
 | Heading 1 (chương, lời cảm ơn, phụ lục…) | 14 pt, đậm, căn giữa, bỏ đánh số tự động |
@@ -129,7 +170,8 @@ File `.doc` (Word 97–2003) cần được mở trong Word và lưu lại thàn
 
 ### Giới hạn
 
-- Tool không sửa lề trang, khổ giấy, header/footer hay đánh số trang. Những thứ này nên đặt sẵn trong file mẫu của khoa.
+- Tool dựng lại toàn bộ phân section. Nếu báo cáo có trang xoay ngang (landscape), các trang đó sẽ về dọc và tool in cảnh báo. Khi đó hãy dùng `--no-layout` hoặc xoay lại bằng tay.
+- Ranh giới các phần dựa vào tiêu đề `LỜI CẢM ƠN`/`LỜI CAM ĐOAN`/`MỤC LỤC` và `MỞ ĐẦU` (hoặc `CHƯƠNG 1`). Tiêu đề viết khác đi thì phần đánh số i, ii sẽ không được tách.
 - Nội dung trong text box và shape không được xử lý.
 - Quy tắc nhận diện đoạn mã là heuristic. Nếu một đoạn văn bị nhận nhầm hoặc bỏ sót, hãy [mở issue](https://github.com/vucongchien/ptit-docx-formatter/issues/new/choose) kèm file tái hiện nhỏ.
 

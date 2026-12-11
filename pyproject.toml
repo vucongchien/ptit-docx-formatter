@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ptit-docx-formatter"
-version = "1.0.0"
+version = "1.1.0"
 description = "Chuẩn hoá định dạng báo cáo/đồ án .docx theo QĐ 449 (PTIT) chỉ với một lệnh."
 readme = "README.md"
 requires-python = ">=3.10"
