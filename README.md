@@ -5,7 +5,7 @@
 **Một lệnh để báo cáo đồ án của bạn đúng chuẩn QĐ 449, khỏi ngồi chỉnh font từng trang.**
 
 [![CI](https://github.com/vucongchien/ptit-docx-formatter/actions/workflows/ci.yml/badge.svg)](https://github.com/vucongchien/ptit-docx-formatter/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![python-docx](https://img.shields.io/badge/built%20with-python--docx-2b5797)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -45,7 +45,7 @@ $ python ptit_docx_format.py bao_cao.docx
 
 ## 🚀 Bắt đầu
 
-Cần Python 3.9 trở lên.
+Cần Python 3.10 trở lên.
 
 ```bash
 git clone https://github.com/vucongchien/ptit-docx-formatter.git
